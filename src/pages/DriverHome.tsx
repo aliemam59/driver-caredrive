@@ -9,23 +9,40 @@ import { Switch } from "@/components/ui/switch";
 import { PullToRefresh } from "@/components/PullToRefresh";
 import { TripCard } from "@/components/trips/TripCard";
 import { TripRequestCard } from "@/components/trips/TripRequestCard";
+import { AvailableTripCard } from "@/components/trips/AvailableTripCard";
 import { useAuth } from "@/hooks/useAuth";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useDriverTrips } from "@/hooks/useTrips";
 import { useDriverWallet } from "@/hooks/useWallet";
 import { useGeoBroadcast } from "@/hooks/useGeoBroadcast";
+import { useAvailableTrips } from "@/hooks/useAvailableTrips";
+import { useCurrentPosition } from "@/hooks/useCurrentPosition";
 import { updateProfile } from "@/api/auth";
 import { groupTrips } from "@/lib/groupTrips";
 import { ACTIVE_TRIP_STATUSES } from "@/lib/statusMeta";
+import { haversineKm } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 
 export default function DriverHome() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isFullyApproved, isLoading: appLoading } = useDriverApplication();
+  const {
+    application,
+    isFullyApproved,
+    isLoading: appLoading,
+    refetch: refetchApplication,
+  } = useDriverApplication();
   const { trips, isLoading: tripsLoading, refetch: refetchTrips } = useDriverTrips();
   const { wallet, isLoading: walletLoading, refetch: refetchWallet } = useDriverWallet();
+  const {
+    groups: availableGroups,
+    hasActiveTrip,
+    hasUpcomingSoon,
+    acceptTrip,
+    isAccepting,
+    acceptingTripIds,
+  } = useAvailableTrips();
 
   const activeTrips = useMemo(
     () => trips.filter((t) => (ACTIVE_TRIP_STATUSES as string[]).includes(t.status)),
@@ -40,6 +57,14 @@ export default function DriverHome() {
 
   const activeGroups = useMemo(() => groupTrips(activeTrips), [activeTrips]);
 
+  const showAvailableTrips =
+    isFullyApproved && !hasActiveTrip && !hasUpcomingSoon && availableGroups.length > 0;
+  const driverPos = useCurrentPosition(showAvailableTrips);
+  const vehicleLabel = application?.car_make
+    ? [application.car_make, application.car_model].filter(Boolean).join(" ") +
+      (application.car_plate ? ` · ${application.car_plate}` : "")
+    : undefined;
+
   async function handleDutyToggle(checked: boolean) {
     try {
       await updateProfile({ is_on_duty: checked });
@@ -51,7 +76,12 @@ export default function DriverHome() {
   }
 
   async function handleRefresh() {
-    await Promise.all([refetchTrips(), refetchWallet(), queryClient.invalidateQueries({ queryKey: ["notifications"] })]);
+    await Promise.all([
+      refetchTrips(),
+      refetchWallet(),
+      refetchApplication(),
+      queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+    ]);
   }
 
   const firstName = (user?.full_name || user?.email || "Driver").split(" ")[0];
@@ -119,6 +149,34 @@ export default function DriverHome() {
         )}
 
         {isFullyApproved && <TripRequestCard />}
+
+        {showAvailableTrips && (
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Open for pickup
+              </p>
+              <h2 className="font-heading text-lg font-bold">Available Trips</h2>
+            </div>
+            {availableGroups.map((view) => {
+              const pickup = view.primaryTrip;
+              const distanceKm =
+                driverPos && typeof pickup.pickup_lat === "number" && typeof pickup.pickup_lng === "number"
+                  ? haversineKm(driverPos.lat, driverPos.lng, pickup.pickup_lat, pickup.pickup_lng)
+                  : null;
+              return (
+                <AvailableTripCard
+                  key={view.groupId}
+                  view={view}
+                  distanceKm={distanceKm}
+                  vehicleLabel={vehicleLabel}
+                  isAccepting={isAccepting && acceptingTripIds === view.trip_ids}
+                  onAccept={() => acceptTrip(view.trip_ids)}
+                />
+              );
+            })}
+          </div>
+        )}
 
         {isFullyApproved && !tripsLoading && activeGroups.length > 0 && (
           <div className="space-y-3">

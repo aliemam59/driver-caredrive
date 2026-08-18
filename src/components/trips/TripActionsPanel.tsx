@@ -5,6 +5,7 @@ import { useTripActions, openDirections } from "@/hooks/useTripActions";
 import { NfcScannerDialog, type NfcAction } from "./NfcScannerDialog";
 import { ForceStartDialog } from "./ForceStartDialog";
 import { ForceEndDialog } from "./ForceEndDialog";
+import { SnapshotCapture } from "./SnapshotCapture";
 import type { TripGroupView } from "@/lib/groupTrips";
 import { tripChildIds, tripChildNames } from "@/types";
 
@@ -111,13 +112,9 @@ export function TripActionsPanel({ view, isDailyRide }: Props) {
     mainButtons = (
       <>
         {directionsButton(trip.pickup_lat, trip.pickup_lng, trip.pickup_address)}
-        {checkoutMethod === "parent_app" ? (
-          <p className="text-sm text-muted-foreground">Waiting for parent confirmation</p>
-        ) : (
-          <Button size="sm" onClick={() => setNfcAction("checkin")}>
-            <Nfc className="h-4 w-4" /> NFC Check-in
-          </Button>
-        )}
+        <Button size="sm" onClick={() => setNfcAction("checkin")}>
+          <Nfc className="h-4 w-4" /> Check-in
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -150,6 +147,7 @@ export function TripActionsPanel({ view, isDailyRide }: Props) {
           <LogOut className="h-4 w-4" /> Force End Trip
         </Button>
         {emergencyButton}
+        <SnapshotCapture trip={trip} />
       </>
     );
   } else if (effectiveStage === "ready_for_checkout") {
@@ -166,6 +164,7 @@ export function TripActionsPanel({ view, isDailyRide }: Props) {
           </Button>
         )}
         {emergencyButton}
+        <SnapshotCapture trip={trip} />
       </>
     );
   }

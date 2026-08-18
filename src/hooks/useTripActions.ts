@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { TripEntity, DailyRideEntity } from "@/api/entities";
 import { callFunction } from "@/api/base44";
 import { useAuth } from "@/hooks/useAuth";
+import { ONE_TRIP_LOCK_STATUSES } from "@/lib/statusMeta";
 import type { Trip } from "@/types";
 
 export interface TripActionTarget {
@@ -41,6 +42,22 @@ export function useTripActions() {
     await Promise.all(target.tripIds.map((id) => TripEntity.update(id, data)));
   };
 
+  /**
+   * Advisory-only client-side check for AC8.1 (one active trip at a time) —
+   * a race-condition-proof guarantee would need server-side validation on
+   * the Base44 side, which isn't reachable from this app.
+   */
+  const assertNoConflictingTrip = async (target: TripActionTarget) => {
+    if (target.isDailyRide || !user) return;
+    const driverTrips = await TripEntity.list({ driver_id: user.id });
+    const conflicting = driverTrips.some(
+      (t) => !target.tripIds.includes(t.id) && (ONE_TRIP_LOCK_STATUSES as string[]).includes(t.status),
+    );
+    if (conflicting) {
+      throw new Error("You already have an active trip — finish it before starting another.");
+    }
+  };
+
   const notify = (target: TripActionTarget, messageType: string) => {
     const body = target.isDailyRide
       ? { daily_ride_id: target.tripIds[0], message_type: messageType }
@@ -50,6 +67,7 @@ export function useTripActions() {
 
   const startDriving = useMutation({
     mutationFn: async (target: TripActionTarget) => {
+      await assertNoConflictingTrip(target);
       await updateAll(target, { status: "in_the_way" });
       notify(target, "in_the_way");
     },
@@ -57,6 +75,9 @@ export function useTripActions() {
       invalidateTrips(queryClient);
       toast.success("Started driving — redirecting to dashboard");
       navigate("/home");
+    },
+    onError: (err: Error) => {
+      toast.error(err.message || "Failed to start driving");
     },
   });
 

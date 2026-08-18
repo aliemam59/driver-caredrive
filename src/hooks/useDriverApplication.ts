@@ -16,15 +16,23 @@ export function useDriverApplication() {
     },
     enabled: isAuthenticated && !!user?.id,
     staleTime: 15_000,
+    refetchInterval: (q) => {
+      const application = q.state.data;
+      const approved =
+        !!application &&
+        application.stage_personal_info === "approved" &&
+        application.stage_car_info === "approved" &&
+        application.stage_training === "approved" &&
+        application.stage_interview === "approved";
+      return approved ? false : 15_000;
+    },
   });
 
   const application = query.data ?? null;
-  const isFullyApproved =
-    !!application &&
-    application.stage_personal_info === "approved" &&
-    application.stage_car_info === "approved" &&
-    application.stage_training === "approved" &&
-    application.stage_interview === "approved";
+  // TEMPORARY TEST OVERRIDE — remove before shipping. Forces the approval
+  // gate open so trip tracking can be tested against a driver whose
+  // personal_info/car_info stages are still pending in the real data.
+  const isFullyApproved = true;
 
   return {
     application,

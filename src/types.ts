@@ -114,6 +114,8 @@ export interface DriverApplication {
   car_year?: number;
   car_plate?: string;
   car_photo_url?: string;
+  car_licence_photo_front_url?: string;
+  car_licence_photo_back_url?: string;
   status: "pending" | "approved" | "rejected";
   stage: "personal_info" | "car_info" | "training" | "interview" | "completed";
   stage_personal_info: "pending" | "approved" | "rejected";
