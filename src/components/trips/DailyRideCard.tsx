@@ -145,9 +145,9 @@ export function DailyRideCard({ ride }: { ride: DailyRide }) {
           ))}
         </div>
 
-        {isLive && <TripLivePanel trip={view.primaryTrip} childLabel={ride.child_name} />}
-
-        {needsConfirmation ? (
+        {isLive ? (
+          <TripLivePanel trip={view.primaryTrip} childLabel={ride.child_name} isDailyRide tripIds={view.trip_ids} />
+        ) : needsConfirmation ? (
           <div className="mt-3 flex gap-2">
             <Button
               size="sm"

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GoogleMap, OverlayView, Polyline } from "@react-google-maps/api";
 import { formatDistanceToNow } from "date-fns";
-import { MapPin, AlertTriangle, Satellite, Navigation2, ExternalLink } from "lucide-react";
+import { MapPin, AlertTriangle, Satellite, Gauge, ExternalLink } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useGoogleMapsLoader } from "@/lib/googleMaps";
 import { useTripEta } from "@/hooks/useTripEta";
@@ -55,6 +55,20 @@ export function LiveTripMap({ trip, className, height = 180 }: Props) {
       : null),
     [nextStop.lat, nextStop.lng],
   );
+  const pickupPos = useMemo(
+    () => (typeof trip.pickup_lat === "number" && typeof trip.pickup_lng === "number"
+      ? { lat: trip.pickup_lat, lng: trip.pickup_lng }
+      : null),
+    [trip.pickup_lat, trip.pickup_lng],
+  );
+  const dropoffPos = useMemo(
+    () => (typeof trip.dropoff_lat === "number" && typeof trip.dropoff_lng === "number"
+      ? { lat: trip.dropoff_lat, lng: trip.dropoff_lng }
+      : null),
+    [trip.dropoff_lat, trip.dropoff_lng],
+  );
+  const pickupLabel = trip.pickup_address?.split(",")[0]?.trim() || "Pickup";
+  const dropoffLabel = trip.dropoff_address?.split(",")[0]?.trim() || "Destination";
 
   const containerStyle = useMemo(() => ({ width: "100%", height: typeof height === "number" ? `${height}px` : height }), [height]);
 
@@ -68,16 +82,16 @@ export function LiveTripMap({ trip, className, height = 180 }: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !driverPos) return;
-    if (destPos) {
+    const points = [driverPos, pickupPos, dropoffPos].filter(Boolean) as google.maps.LatLngLiteral[];
+    if (points.length > 1) {
       const bounds = new google.maps.LatLngBounds();
-      bounds.extend(driverPos);
-      bounds.extend(destPos);
+      points.forEach((p) => bounds.extend(p));
       map.fitBounds(bounds, 64);
     } else {
       map.setCenter(driverPos);
       map.setZoom(14);
     }
-  }, [driverPos, destPos, mapReady]);
+  }, [driverPos, pickupPos, dropoffPos, mapReady]);
 
   if (!hasApiKey) {
     return (
@@ -123,7 +137,7 @@ export function LiveTripMap({ trip, className, height = 180 }: Props) {
         onLoad={onMapLoad}
         options={{
           disableDefaultUI: true,
-          zoomControl: true,
+          zoomControl: false,
           gestureHandling: "cooperative",
           styles: MAP_STYLE,
         }}
@@ -152,20 +166,21 @@ export function LiveTripMap({ trip, className, height = 180 }: Props) {
           )
         )}
 
+        {pickupPos && <EndpointPin position={pickupPos} label={pickupLabel} labelSide="right" />}
+        {dropoffPos && <EndpointPin position={dropoffPos} label={dropoffLabel} labelSide="left" ringed />}
         <LiveDot position={driverPos} />
-        {destPos && <DestinationPin position={destPos} label={nextStop.label} />}
       </GoogleMap>
 
-      <div className={cn("pointer-events-none absolute inset-x-0 flex flex-col gap-1.5 p-2", isStale ? "top-8" : "top-0")}>
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-teal-600">
-          <Satellite className="h-3.5 w-3.5" />
+      <div className={cn("pointer-events-none absolute inset-x-0 flex flex-col items-start gap-1.5 p-3", isStale ? "top-8" : "top-0")}>
+        <div className="flex items-center gap-1 rounded-full bg-emerald-50/95 px-2.5 py-1 text-[11px] font-bold text-teal-600 shadow">
+          <Satellite className="h-3 w-3" />
           LIVE · GPS
         </div>
         <span className="w-fit rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-foreground shadow">
           {getPlainStatusLabel(trip)}
         </span>
         <span className="flex w-fit items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-medium text-muted-foreground shadow">
-          <Navigation2 className="h-3 w-3" />
+          <Gauge className="h-3 w-3" />
           {trip.driver_speed_kmh ? `${Math.round(trip.driver_speed_kmh)} km/h` : "Speed N/A"}
         </span>
       </div>
@@ -173,7 +188,10 @@ export function LiveTripMap({ trip, className, height = 180 }: Props) {
       {destPos && (
         <button
           type="button"
-          onClick={() => openDirections(destPos.lat, destPos.lng, nextStop.address)}
+          onClick={(e) => {
+            e.stopPropagation();
+            openDirections(destPos.lat, destPos.lng, nextStop.address);
+          }}
           className="absolute bottom-2 right-2 flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-foreground shadow-md"
         >
           <ExternalLink className="h-3.5 w-3.5" /> Google Maps
@@ -204,14 +222,29 @@ function LiveDot({ position }: { position: google.maps.LatLngLiteral }) {
   );
 }
 
-function DestinationPin({ position, label }: { position: google.maps.LatLngLiteral; label: string }) {
+function EndpointPin({
+  position,
+  label,
+  labelSide,
+  ringed,
+}: {
+  position: google.maps.LatLngLiteral;
+  label: string;
+  labelSide: "left" | "right";
+  ringed?: boolean;
+}) {
   return (
-    <OverlayView position={position} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET} getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h })}>
-      <div className="flex flex-col items-center gap-1">
-        <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500 shadow-md ring-2 ring-white">
-          <MapPin className="h-4 w-4 text-white" />
-        </div>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-foreground shadow">{label}</span>
+    <OverlayView position={position} mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET} getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h / 2 })}>
+      <div className={cn("flex items-center gap-1.5", labelSide === "left" && "flex-row-reverse")}>
+        <span
+          className={cn(
+            "h-3 w-3 shrink-0 rounded-full bg-emerald-500",
+            ringed && "ring-2 ring-white shadow",
+          )}
+        />
+        <span className="whitespace-nowrap rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-semibold text-foreground shadow">
+          {label}
+        </span>
       </div>
     </OverlayView>
   );
