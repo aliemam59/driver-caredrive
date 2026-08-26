@@ -134,7 +134,7 @@ export function TripActionsPanel({ view, isDailyRide }: Props) {
           size="sm"
           className="bg-purple-600 hover:bg-purple-700"
           disabled={arrivedAtDestination.isPending}
-          onClick={() => arrivedAtDestination.mutate(target)}
+          onClick={() => arrivedAtDestination.mutate({ ...target, isTurnaround })}
         >
           <LogOut className="h-4 w-4" /> Arrived at Destination
         </Button>
@@ -154,13 +154,26 @@ export function TripActionsPanel({ view, isDailyRide }: Props) {
     mainButtons = (
       <>
         {directionsButton(trip.dropoff_lat, trip.dropoff_lng, trip.dropoff_address)}
-        {checkoutMethod === "parent_app" ? (
-          <p className="text-sm text-muted-foreground">
-            {isTurnaround ? "Waiting for parent's return confirmation" : "Waiting for parent confirmation"}
-          </p>
+        {isTurnaround ? (
+          checkoutMethod === "parent_app" ? (
+            <p className="text-sm text-muted-foreground">Waiting for parent's return confirmation</p>
+          ) : (
+            <Button size="sm" onClick={() => setNfcAction("checkout")}>
+              <Nfc className="h-4 w-4" /> NFC Dropoff
+            </Button>
+          )
         ) : (
-          <Button size="sm" onClick={() => setNfcAction("checkout")}>
-            <Nfc className="h-4 w-4" /> {isTurnaround ? "NFC Dropoff" : "NFC Check-out"}
+          // One-way trips complete immediately from "Arrived at Destination"
+          // now, but a trip already sitting here from before that change (or
+          // from a stale client) had no button to move past the old
+          // wait-for-parent/NFC-checkout step — this finishes it the same way.
+          <Button
+            size="sm"
+            className="bg-emerald-600 hover:bg-emerald-700"
+            disabled={arrivedAtDestination.isPending}
+            onClick={() => arrivedAtDestination.mutate({ ...target, isTurnaround: false })}
+          >
+            <LogOut className="h-4 w-4" /> Complete Trip
           </Button>
         )}
         {emergencyButton}

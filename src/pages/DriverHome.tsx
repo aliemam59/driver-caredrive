@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Car, CheckCircle2, Wallet, Clock, FileText } from "lucide-react";
+import { Car, FileText } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useDriverTrips } from "@/hooks/useTrips";
 import { useDriverWallet } from "@/hooks/useWallet";
-import { useGeoBroadcast } from "@/hooks/useGeoBroadcast";
+import { useBackgroundLocationTracking } from "@/hooks/useBackgroundLocationTracking";
 import { useAvailableTrips } from "@/hooks/useAvailableTrips";
 import { useCurrentPosition } from "@/hooks/useCurrentPosition";
 import { updateProfile } from "@/api/auth";
@@ -34,7 +34,7 @@ export default function DriverHome() {
     refetch: refetchApplication,
   } = useDriverApplication();
   const { trips, isLoading: tripsLoading, refetch: refetchTrips } = useDriverTrips();
-  const { wallet, isLoading: walletLoading, refetch: refetchWallet } = useDriverWallet();
+  const { refetch: refetchWallet } = useDriverWallet();
   const {
     groups: availableGroups,
     hasActiveTrip,
@@ -48,12 +48,7 @@ export default function DriverHome() {
     () => trips.filter((t) => (ACTIVE_TRIP_STATUSES as string[]).includes(t.status)),
     [trips],
   );
-  const completedTrips = useMemo(
-    () => trips.filter((t) => t.status === "completed").slice(0, 10),
-    [trips],
-  );
-
-  useGeoBroadcast(activeTrips.map((t) => t.id));
+  useBackgroundLocationTracking(activeTrips.map((t) => t.id));
 
   const activeGroups = useMemo(() => groupTrips(activeTrips), [activeTrips]);
 
@@ -88,7 +83,7 @@ export default function DriverHome() {
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
-      <div className="space-y-6">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="font-heading text-2xl font-bold">Welcome back, {firstName}</h1>
@@ -111,23 +106,6 @@ export default function DriverHome() {
             </span>
             <Switch checked={!!user?.is_on_duty} onCheckedChange={handleDutyToggle} />
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard icon={Car} color="text-blue-600" label="Active Trips" value={activeTrips.length} />
-          <StatCard icon={CheckCircle2} color="text-emerald-600" label="Completed" value={completedTrips.length} />
-          <StatCard
-            icon={Wallet}
-            color="text-amber-600"
-            label="Earnings"
-            value={walletLoading ? "…" : Math.round(wallet?.balance ?? 0)}
-          />
-          <StatCard
-            icon={Clock}
-            color="text-purple-600"
-            label="Pending EGP"
-            value={walletLoading ? "…" : Math.round(wallet?.pending_amount ?? 0)}
-          />
         </div>
 
         {!appLoading && !isFullyApproved && (
@@ -179,8 +157,10 @@ export default function DriverHome() {
         )}
 
         {isFullyApproved && !tripsLoading && activeGroups.length > 0 && (
-          <div className="space-y-3">
-            <h2 className="font-heading text-lg font-bold">Active Trips</h2>
+          <div className="space-y-2">
+            <h2 className="font-heading text-lg font-bold">
+              {activeGroups.length > 1 ? "Active Trips" : "Active Trip"}
+            </h2>
             {activeGroups.map((view) => (
               <TripCard key={view.groupId} view={view} onClick={() => navigate(`/trip/${view.primaryTrip.id}`)} />
             ))}
@@ -200,27 +180,5 @@ export default function DriverHome() {
         )}
       </div>
     </PullToRefresh>
-  );
-}
-
-function StatCard({
-  icon: Icon,
-  color,
-  label,
-  value,
-}: {
-  icon: typeof Car;
-  color: string;
-  label: string;
-  value: string | number;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex flex-col gap-1 p-4">
-        <Icon className={cn("h-5 w-5", color)} />
-        <span className="text-xl font-bold">{value}</span>
-        <span className="text-xs text-muted-foreground">{label}</span>
-      </CardContent>
-    </Card>
   );
 }

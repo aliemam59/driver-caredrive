@@ -10,11 +10,23 @@ import type { Trip } from "@/types";
 export interface TripActionTarget {
   tripIds: string[];
   isDailyRide?: boolean;
+  isTurnaround?: boolean;
 }
 
 function invalidateTrips(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: ["trips"] });
   queryClient.invalidateQueries({ queryKey: ["daily-rides"] });
+}
+
+function patchCachedTrips(
+  queryClient: ReturnType<typeof useQueryClient>,
+  rootKey: "trips" | "daily-rides",
+  ids: string[],
+  data: Partial<Trip>,
+) {
+  queryClient.setQueriesData<Trip[]>({ queryKey: [rootKey] }, (old) =>
+    Array.isArray(old) ? old.map((t) => (ids.includes(t.id) ? { ...t, ...data } : t)) : old,
+  );
 }
 
 /**
@@ -37,9 +49,16 @@ export function useTripActions() {
       const { status, ...rest } = data as Partial<Trip>;
       const field = status ? { ...rest, trip_status: status } : rest;
       await Promise.all(target.tripIds.map((id) => DailyRideEntity.update(id, field as any)));
+      patchCachedTrips(queryClient, "daily-rides", target.tripIds, field as Partial<Trip>);
       return;
     }
     await Promise.all(target.tripIds.map((id) => TripEntity.update(id, data)));
+    // Patch the cached list in place instead of relying solely on the
+    // post-mutation refetch: Base44 is an external service and a refetch
+    // fired immediately after the write can still race its read-after-write
+    // consistency, momentarily returning the pre-update status and leaving
+    // a finished trip stuck in the home page's Active Trips list.
+    patchCachedTrips(queryClient, "trips", target.tripIds, data);
   };
 
   /**
@@ -94,12 +113,23 @@ export function useTripActions() {
 
   const arrivedAtDestination = useMutation({
     mutationFn: async (target: TripActionTarget) => {
-      await updateAll(target, { status: "ready_for_checkout" });
-      notify(target, "ready_for_checkout");
+      // Turnaround trips still need their return leg (Start Return Trip /
+      // return checkout) before they're truly done, so they keep the
+      // existing ready_for_checkout handoff. A one-way trip has nothing
+      // left to do once the driver arrives, so it completes immediately
+      // instead of waiting on a parent-app confirmation or NFC checkout tap.
+      if (target.isTurnaround) {
+        await updateAll(target, { status: "ready_for_checkout" });
+        notify(target, "ready_for_checkout");
+        return;
+      }
+      const now = new Date().toISOString();
+      await updateAll(target, { status: "completed", completed_at: now });
+      notify(target, "arrived");
     },
-    onSuccess: () => {
+    onSuccess: (_data, target) => {
       invalidateTrips(queryClient);
-      toast.success("Marked arrived at destination");
+      toast.success(target.isTurnaround ? "Marked arrived at destination" : "Trip completed");
     },
   });
 

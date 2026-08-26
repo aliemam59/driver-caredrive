@@ -71,6 +71,33 @@ These were called out and agreed with the project owner before building, not sil
    up yet; needs a Firebase project from the app owner first.
 4. **Actual native projects** — `npx cap add ios/android` hasn't been run in this environment (no
    Xcode/Android Studio available here to verify). `capacitor.config.ts` is ready for it.
+   `android/` is gitignored (generated, not committed) — after running `cap add android`, one manual
+   manifest edit is required for background location tracking to work (see below), since it isn't
+   captured by anything in `capacitor.config.ts` or a plugin's own manifest.
+
+## Background location tracking (active trips only)
+
+`useBackgroundLocationTracking` (used by `DriverHome`/`DriverTrips` in place of the old
+`useGeoBroadcast`) replaces a plain JS timer with `@capgo/background-geolocation`, because a JS
+`fetch()`/`setInterval` loop stops firing ~5 min after the app backgrounds or the screen locks —
+confirmed by direct device testing, not assumed. Delivery instead goes through the plugin's native
+`url` POST, which runs outside the WebView and keeps working while backgrounded/locked.
+
+Two things this depends on that aren't captured by regular `cap sync`:
+
+- **Manual manifest permission**: after `npx cap add android`, add
+  `<uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />` to
+  `android/app/src/main/AndroidManifest.xml`. The plugin's own README claims this is only needed for
+  geofencing, not plain `start()` — that's incorrect in practice; `start()` throws without it.
+- **Base44 backend function `updateDriverLocation`** — external dependency, cannot be created from
+  this repo. Must accept `POST /api/apps/{appId}/functions/updateDriverLocation?trip_ids={comma
+  separated ids}` (query param, since the plugin's native POST body is a fixed shape — `trip_ids` is
+  plural because a driver can have multiple simultaneous live trips, e.g. a grouped/carpool run), the
+  same bearer auth as every other function call, and a JSON body of
+  `{latitude, longitude, accuracy, altitude, altitudeAccuracy, simulated, bearing, speed, time,
+  source}`. For each ID in the list it should verify the trip belongs to the authenticated driver,
+  only write while the trip is in a live status, and set `driver_lat`/`driver_lng`/
+  `driver_location_updated_at`/`driver_speed_kmh` (same fields the old `useGeoBroadcast` wrote).
 5. **Realtime** — polling only, see above.
 6. **Per-tab scroll/sub-navigation memory** (`useTabStack` in the source app) — simplified to
    "bottom tabs always reset to their root screen" in `BottomTabBar.tsx`.

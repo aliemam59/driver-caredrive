@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { TripCard } from "@/components/trips/TripCard";
 import { DailyRideCard } from "@/components/trips/DailyRideCard";
 import { useDriverTrips, useDriverDailyRides } from "@/hooks/useTrips";
-import { useGeoBroadcast } from "@/hooks/useGeoBroadcast";
+import { useBackgroundLocationTracking } from "@/hooks/useBackgroundLocationTracking";
 import { groupTrips } from "@/lib/groupTrips";
 import { ACTIVE_TRIP_STATUSES } from "@/lib/statusMeta";
 
@@ -30,7 +30,7 @@ export default function DriverTrips() {
     () => trips.filter((t) => (ACTIVE_TRIP_STATUSES as string[]).includes(t.status)).map((t) => t.id),
     [trips],
   );
-  useGeoBroadcast(liveTripIds);
+  useBackgroundLocationTracking(liveTripIds);
 
   const upcomingGroups = useMemo(() => groupTrips(upcomingTrips), [upcomingTrips]);
   const pastGroups = useMemo(() => groupTrips(pastTrips), [pastTrips]);

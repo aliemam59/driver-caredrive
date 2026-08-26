@@ -107,8 +107,8 @@ export function TripLivePanel({ trip, childLabel, isDailyRide, tripIds, price }:
   }
 
   return (
-    <div className="mt-3 space-y-3">
-      <div className="-mx-4">
+    <div className="space-y-2">
+      <div className="-mx-4 -mt-4">
         <LiveTripMap trip={trip} height={300} className="rounded-none" />
       </div>
 

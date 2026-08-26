@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { Baby, Users, Banknote, Phone } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { TripLivePanel } from "./TripLivePanel";
@@ -29,6 +30,11 @@ export function TripCard({ view, onClick, isDailyRide, hideActions }: Props) {
 
   const contactQuery = useTripContact(trip.id, !!trip.driver_id && !isDailyRide);
   const contact = contactQuery.data;
+
+  const scheduledAt =
+    trip.scheduled_date && trip.scheduled_time
+      ? new Date(`${trip.scheduled_date}T${trip.scheduled_time}:00`)
+      : null;
 
   return (
     <Card
@@ -63,6 +69,12 @@ export function TripCard({ view, onClick, isDailyRide, hideActions }: Props) {
                   )}
                 </div>
               </div>
+              {scheduledAt && (
+                <div className="shrink-0 text-right">
+                  <p className="text-xs font-semibold text-foreground">{format(scheduledAt, "EEE, MMM d")}</p>
+                  <p className="text-xs text-muted-foreground">{format(scheduledAt, "h:mm a")}</p>
+                </div>
+              )}
             </div>
 
             <div className="relative mt-3 space-y-2 pl-1">
