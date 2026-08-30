@@ -1,10 +1,10 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// NOTE: appId below is a placeholder reverse-DNS bundle id for this Capacitor
+// NOTE: appId below is the reverse-DNS bundle id for this Capacitor
 // shell (iOS/Android app identifier) — distinct from the Base44 `VITE_BASE44_APP_ID`
-// used in .env for API calls. Confirm/change before an actual store submission.
+// used in .env for API calls.
 const config: CapacitorConfig = {
-  appId: "com.caredrive.captain",
+  appId: "net.caredrive.captain",
   appName: "CareDrive Driver",
   webDir: "dist",
   server: {
